@@ -5,11 +5,28 @@ import datetime as dt
 import re
 from decimal import Decimal
 
-#step 1
+
 _EMPTY = {"", "-", "n/a", "na", "null", "none"}
 _TOKENS = re.compile(r"so'm|som|uzs|usd|kzt", re.IGNORECASE)
 _CENT = Decimal("0.01")
+_TASHKENT = dt.timezone(dt.timedelta(hours=5))
+_DATETIME_FORMATS = [
+    "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M",
+    "%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M",
+    "%d.%m.%Y %H:%M:%S", "%d.%m.%Y %H:%M",
+    "%m/%d/%Y %H:%M:%S", "%m/%d/%Y %H:%M",
+]
+_DATE_FORMATS = ["%Y-%m-%d", "%d.%m.%Y", "%m/%d/%Y"]
+_OFFSET = re.compile(r"(.+?)(Z|[+-][0-9]{2}:[0-9]{2})")
 
+def _try_formats(s: str, formats: list[str]) -> dt.datetime:
+    """Return the first successful strptime, or raise ValueError if none fits."""
+    for fmt in formats:
+        try:
+            return dt.datetime.strptime(s, fmt)
+        except ValueError:
+            pass
+    raise ValueError(f"unknown date/time format: {s!r}")
     
 def _two_places(d: Decimal) -> Decimal:
     """Decimal -> exactly 2 places; ValueError if it has more than 2 or is NaN/Infinity."""
@@ -83,12 +100,41 @@ def parse_amount(value) -> Decimal | None:
 
 def parse_datetime(value) -> dt.datetime | None:
     """T2. Any supported timestamp -> NAIVE datetime in Tashkent local time (UTC+5). None if empty."""
-    raise NotImplementedError
+    if value is None:
+        return None
+    s = str(value).strip()
+    if s == "":
+        return None
+
+    # epoch seconds (UTC)
+    if re.fullmatch(r"[0-9]{9,11}", s):
+        utc = dt.datetime.fromtimestamp(int(s), tz=dt.timezone.utc)
+        return utc.astimezone(_TASHKENT).replace(tzinfo=None)
+
+
+    m = _OFFSET.fullmatch(s)
+    if m:
+        body, zone = m.groups()
+        naive = _try_formats(body, _DATETIME_FORMATS)
+        if zone == "Z":
+            tz = dt.timezone.utc
+        else:
+            sign = 1 if zone[0] == "+" else -1
+            tz = dt.timezone(sign * dt.timedelta(hours=int(zone[1:3]), minutes=int(zone[4:6])))
+        return naive.replace(tzinfo=tz).astimezone(_TASHKENT).replace(tzinfo=None)
+
+    # no zone -> already Tashkent local time
+    return _try_formats(s, _DATETIME_FORMATS)
 
 
 def parse_date(value) -> dt.date | None:
     """T2. YYYY-MM-DD, DD.MM.YYYY or MM/DD/YYYY -> date. None if empty."""
-    raise NotImplementedError
+    if value is None:
+        return None
+    s = str(value).strip()
+    if s == "":
+        return None
+    return _try_formats(s, _DATE_FORMATS).date()
 
 
 def parse_weight(value) -> float | None:
@@ -99,3 +145,5 @@ def parse_weight(value) -> float | None:
 def normalize_phone(value) -> str | None:
     """T3. Any Uzbek phone spelling -> '+998XXXXXXXXX', or None if it isn't a valid Uzbek number."""
     raise NotImplementedError
+
+
