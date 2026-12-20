@@ -100,4 +100,38 @@ def read_shipments(path) -> pd.DataFrame:
 
 def clean_shipments(raw: pd.DataFrame, carriers: list[dict], cities: dict) -> tuple[pd.DataFrame, pd.DataFrame]:
     """T4. Returns (clean, rejects). See TASKS.md for the exact rules, columns and order."""
-    raise NotImplementedError
+    df = raw.copy()                                   # never change the caller's DataFrame
+    df["row"] = range(1, len(df) + 1)                 # row number n = n-th data row
+    df["shipment_id"] = df["shipment_id"].str.strip()
+
+    # Step 1: missing id
+    rejects = [{"row": n, "shipment_id": "", "reason": "MISSING_ID"}
+               for n in df.loc[df["shipment_id"] == "", "row"]]
+    df = df[df["shipment_id"] != ""].copy()
+
+    # Step 2: keep the latest version (ties: the later row wins)
+    df["_updated"] = df["updated_at"].map(parse_datetime)
+    df = df.sort_values(["shipment_id", "_updated", "row"]).drop_duplicates("shipment_id", keep="last")
+
+    # Step 3: validate the kept rows
+    carrier_codes = {c["code"].strip().upper() for c in carriers}
+    city_lookup = _city_lookup(cities)
+    clean_rows = []
+    for r in df.to_dict("records"):
+        reason, clean_row = _check_row(r, carrier_codes, city_lookup)
+        if reason:
+            rejects.append({"row": r["row"], "shipment_id": r["shipment_id"], "reason": reason})
+        else:
+            clean_rows.append(clean_row)
+
+    # Build the two results
+    clean = pd.DataFrame(clean_rows, columns=CLEAN_COLUMNS, dtype=object)   # object keeps None/Decimal/date
+    clean["created_at"] = pd.to_datetime(clean["created_at"])
+    clean["updated_at"] = pd.to_datetime(clean["updated_at"])
+    clean["weight_kg"] = clean["weight_kg"].astype(float)
+    clean = clean.sort_values("shipment_id").reset_index(drop=True)
+
+    rejects = pd.DataFrame(rejects, columns=["row", "shipment_id", "reason"])
+    rejects["row"] = rejects["row"].astype(int)
+    rejects = rejects.sort_values("row").reset_index(drop=True)
+    return clean, rejects    
