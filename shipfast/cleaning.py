@@ -10,7 +10,22 @@ from .parsing import normalize_phone, parse_amount, parse_date, parse_datetime, 
 
 CLEAN_COLUMNS = ["shipment_id", "customer_phone", "carrier_code", "origin_city", "dest_city", "created_at",
                  "promised_date", "weight_kg", "cost", "currency", "status", "updated_at"]
+_VALID_STATUSES = {"created", "in_transit", "delivered", "cancelled", "lost"}
 
+
+def _normalize_status(value: str) -> str:
+    """Trim, lower-case, '-' and spaces -> '_', 'canceled' -> 'cancelled'."""
+    s = value.strip().lower().replace("-", "_").replace(" ", "_")
+    return "cancelled" if s == "canceled" else s
+
+
+def _city_lookup(cities: dict) -> dict:
+    """{'toshkent': 'Tashkent', 'tashkent': 'Tashkent', ...}: every alias AND the canonical name."""
+    lookup = {}
+    for canonical, aliases in cities.items():
+        for name in [canonical, *aliases]:          # *aliases = unpack the list into this one
+            lookup[name.strip().casefold()] = canonical
+    return lookup
 
 def load_reference(data_dir) -> tuple[list[dict], dict]:
     """Given: returns (carriers, cities) from carriers.json and cities.json."""
