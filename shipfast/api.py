@@ -95,4 +95,10 @@ class ApiClient:
 
     def get_all_customers(self) -> list:
         """Every customer, following next_page until it is null."""
-        raise NotImplementedError
+        customers = []
+        page = 1
+        while page is not None:
+            data = self.get_json("/customers", {"page": page})
+            customers.extend(data["items"])     # extend = add every item of the list
+            page = data["next_page"]
+        return customers
