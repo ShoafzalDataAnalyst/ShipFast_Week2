@@ -64,11 +64,34 @@ class ApiClient:
 
     def get_rates(self, day: dt.date) -> dict:
         """Rates for `day` (or the closest earlier day that has rates, at most 7 days back). Cached."""
-        raise NotImplementedError
+        if isinstance(day, dt.datetime):        # accept a datetime too
+            day = day.date()
+        if day in self._rates_cache:
+            return self._rates_cache[day]
+        for days_back in range(8):              # the day itself, then up to 7 days back
+            d = day - dt.timedelta(days=days_back)
+            if d in self._rates_cache:
+                rates = self._rates_cache[d]
+                break
+            try:
+                rates = self.get_json("/rates", {"date": d.isoformat()})["rates"]
+            except ApiError as e:
+                if e.status == 404:             # no rates that day -> try the day before
+                    continue
+                raise                           # any other error: let it go up
+            self._rates_cache[d] = rates
+            break
+        else:
+            raise ApiError(404, f"no rates for {day} or the 7 days before")
+        self._rates_cache[day] = rates
+        return rates
 
     def get_rate(self, day: dt.date, currency: str) -> float:
         """Units of `currency` per 1 USD on `day`. USD is always 1.0 (no request)."""
-        raise NotImplementedError
+        currency = currency.strip().upper()
+        if currency == "USD":
+            return 1.0                          # no request
+        return float(self.get_rates(day)[currency])
 
     def get_all_customers(self) -> list:
         """Every customer, following next_page until it is null."""
