@@ -31,4 +31,8 @@ def _carrier_row(carrier: dict, g: pd.DataFrame, get_rate) -> dict:
 
 def carrier_report(clean: pd.DataFrame, metrics: pd.DataFrame, carriers: list[dict], get_rate) -> pd.DataFrame:
     """T8. One row per carrier in carriers.json, sorted by carrier_code. get_rate(date, currency) -> float."""
-    raise NotImplementedError
+    df = clean.merge(metrics, on="shipment_id", how="left")
+    df = df[df["status"] != "cancelled"]                     # cancelled: excluded from every column
+    rows = [_carrier_row(c, df[df["carrier_code"] == c["code"]], get_rate)
+            for c in sorted(carriers, key=lambda c: c["code"])]
+    return pd.DataFrame(rows, columns=REPORT_COLUMNS, dtype=object)
