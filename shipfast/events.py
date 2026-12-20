@@ -74,4 +74,25 @@ def _first_deliveries(clean: pd.DataFrame, events: pd.DataFrame) -> pd.Series:
 
 def delivery_metrics(clean: pd.DataFrame, events: pd.DataFrame) -> pd.DataFrame:
     """T6. One row per clean shipment: shipment_id, delivered_at, transit_hours, on_time."""
-    raise NotImplementedError
+    first_delivery = _first_deliveries(clean, events)
+
+    rows = []
+    for r in clean.sort_values("shipment_id").to_dict("records"):
+        delivered_at = first_delivery.get(r["shipment_id"])
+        if r["status"] == "cancelled":                 # cancelled: never delivered
+            delivered_at = None
+
+        if delivered_at is None:
+            transit_hours = None
+        else:
+            delivered_at = pd.Timestamp(delivered_at).to_pydatetime()   # plain Python datetime
+            transit_hours = round((delivered_at - r["created_at"]).total_seconds() / 3600, 2)
+
+        promised = _as_date(r["promised_date"])
+        if delivered_at is None or promised is None:
+            on_time = None
+        else:
+            on_time = delivered_at.date() <= promised
+
+        rows.append({"shipment_id": r["shipment_id"], "delivered_at": delivered_at,
+                     "transit_hours": transit_hours, "on_time": on_time})
