@@ -1,7 +1,9 @@
 """T9: idempotent load into PostgreSQL."""
 from __future__ import annotations
+import math
+import pandas as pd
 
-import psycopg  # noqa: F401
+import psycopg
 
 DDL = """
 CREATE SCHEMA IF NOT EXISTS shipfast;
@@ -21,6 +23,27 @@ CREATE TABLE IF NOT EXISTS shipfast.shipments (
 );
 """
 
+COLUMNS = ["shipment_id", "customer_phone", "carrier_code", "origin_city", "dest_city", "created_at",
+           "promised_date", "weight_kg", "cost", "currency", "status", "updated_at"]
+
+UPSERT = f"""
+INSERT INTO shipfast.shipments ({", ".join(COLUMNS)})
+VALUES ({", ".join(["%s"] * len(COLUMNS))})
+ON CONFLICT (shipment_id) DO UPDATE SET
+    {", ".join(f"{c} = EXCLUDED.{c}" for c in COLUMNS[1:])}
+WHERE EXCLUDED.updated_at > shipfast.shipments.updated_at
+"""
+
+
+def _db_value(value):
+    """pandas value -> plain Python value that psycopg understands (NaN/NaT -> None)."""
+    if value is None or value is pd.NaT:
+        return None
+    if isinstance(value, pd.Timestamp):
+        return value.to_pydatetime()
+    if isinstance(value, float):
+        return None if math.isnan(value) else float(value)
+    return value
 
 def load_shipments(clean, dsn: str) -> None:
     """T9. Create the table if needed and upsert `clean` (re-running must not duplicate; older data never wins)."""
