@@ -47,4 +47,8 @@ def _db_value(value):
 
 def load_shipments(clean, dsn: str) -> None:
     """T9. Create the table if needed and upsert `clean` (re-running must not duplicate; older data never wins)."""
-    raise NotImplementedError
+    rows = [tuple(_db_value(r[c]) for c in COLUMNS) for r in clean.to_dict("records")]
+    with psycopg.connect(dsn) as conn:          # commits at the end, rolls back on error
+        with conn.cursor() as cur:
+            cur.execute(DDL)                    # create schema + table if needed
+            cur.executemany(UPSERT, rows)
