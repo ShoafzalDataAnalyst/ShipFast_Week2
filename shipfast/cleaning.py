@@ -27,6 +27,64 @@ def _city_lookup(cities: dict) -> dict:
             lookup[name.strip().casefold()] = canonical
     return lookup
 
+def _check_row(r: dict, carrier_codes: set, city_lookup: dict):
+    """Return (reason, None) for the first rule that fails, or (None, clean_row_dict)."""
+    # 1. BAD_DATE
+    try:
+        created_at = parse_datetime(r["created_at"])
+        promised_date = parse_date(r["promised_date"])      # empty -> None, which is fine
+    except ValueError:
+        return "BAD_DATE", None
+    if created_at is None:                                  # created_at must not be empty
+        return "BAD_DATE", None
+
+    # 2. BAD_WEIGHT
+    try:
+        weight = parse_weight(r["weight_kg"])
+    except ValueError:
+        weight = None
+    if weight is None or weight <= 0:
+        return "BAD_WEIGHT", None
+
+    # 3. BAD_COST
+    try:
+        cost = parse_amount(r["cost"])
+    except ValueError:
+        cost = None
+    if cost is None or cost <= 0:
+        return "BAD_COST", None
+
+    # 4. UNKNOWN_CARRIER
+    carrier = r["carrier_code"].strip().upper()
+    if carrier not in carrier_codes:
+        return "UNKNOWN_CARRIER", None
+
+    # 5. UNKNOWN_CITY
+    origin = city_lookup.get(r["origin_city"].strip().casefold())
+    dest = city_lookup.get(r["dest_city"].strip().casefold())
+    if origin is None or dest is None:
+        return "UNKNOWN_CITY", None
+
+    # 6. BAD_STATUS
+    status = _normalize_status(r["status"])
+    if status not in _VALID_STATUSES:
+        return "BAD_STATUS", None
+
+    return None, {
+        "shipment_id": r["shipment_id"],
+        "customer_phone": normalize_phone(r["customer_phone"]),
+        "carrier_code": carrier,
+        "origin_city": origin,
+        "dest_city": dest,
+        "created_at": created_at,
+        "promised_date": promised_date,
+        "weight_kg": weight,
+        "cost": cost,
+        "currency": r["currency"].strip().upper(),
+        "status": status,
+        "updated_at": parse_datetime(r["updated_at"]),
+    }
+
 def load_reference(data_dir) -> tuple[list[dict], dict]:
     """Given: returns (carriers, cities) from carriers.json and cities.json."""
     d = pathlib.Path(data_dir)
