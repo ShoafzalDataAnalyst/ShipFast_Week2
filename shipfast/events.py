@@ -96,3 +96,7 @@ def delivery_metrics(clean: pd.DataFrame, events: pd.DataFrame) -> pd.DataFrame:
 
         rows.append({"shipment_id": r["shipment_id"], "delivered_at": delivered_at,
                      "transit_hours": transit_hours, "on_time": on_time})
+    return pd.DataFrame(rows, columns=METRIC_COLUMNS, dtype=object)   # object keeps real None
+        
+        
+
