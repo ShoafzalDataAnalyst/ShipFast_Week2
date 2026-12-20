@@ -1,4 +1,24 @@
-Github: https://github.com/ShoafzalDataAnalyst/ShipFast_Week2
+GitHub: https://github.com/ShoafzalDataAnalyst/ShipFast_Week2
+
+## My solution: how to run
+
+    python -m venv .venv
+    .venv\Scripts\activate
+    pip install -r requirements.txt
+    docker compose up -d                 # PostgreSQL for T9 (port 5433)
+    python -m pytest -q                  # 111 tests; the DB test is skipped if PostgreSQL is off
+    python mock_api/server.py            # in a second terminal
+    python -m shipfast.main --data data --out out --api-url http://localhost:8000 --api-key dev-key ^
+        --dsn postgresql://shipfast:shipfast@localhost:5433/shipfast
+
+On the public data, `out/summary.json` shows rows_read 35680, clean 28068, rejected 1970, customers 2500.
+
+Design notes:
+- `parsing.py`: every parser returns a value, `None` for empty, or raises `ValueError`; it never guesses.
+- `cleaning.py`: latest version per id (stable sort by `updated_at`, then row), then validation in the required order.
+- `events.py`: files read in name order, first `event_id` wins; delivery = earliest `delivered` event not before creation.
+- `api.py`: retries on 429/5xx/timeouts with exponential backoff or `Retry-After`, 404 fallback for rates, cache.
+- `load.py`: `INSERT ... ON CONFLICT DO UPDATE ... WHERE EXCLUDED.updated_at > stored`, so re-runs are idempotent.
 
 # Week 2 — Python for Data Engineering · ShipFast Logistics
 
