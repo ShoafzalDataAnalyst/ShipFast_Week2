@@ -4,7 +4,7 @@ from decimal import Decimal
 
 import pytest
 
-from shipfast.parsing import parse_amount, parse_date, parse_datetime
+from shipfast.parsing import normalize_phone, parse_amount, parse_date, parse_datetime, parse_weight
 
 
 # ---------- T1: parse_amount ----------
@@ -85,3 +85,37 @@ def test_date_invalid(raw):
 def test_date_empty():
     assert parse_date("") is None
     assert parse_date(None) is None
+    
+# ---------- T3: parse_weight / normalize_phone ----------
+
+@pytest.mark.parametrize("raw, expected", [
+    ("1.5", 1.5), ("1,5", 1.5), ("2.25 kg", 2.25), ("1500g", 1.5), ("0.7KG", 0.7),
+    ("11361g", 11.361), ("5", 5.0), ("-2", -2.0), (" 2 kg ", 2.0), ("1234g", 1.234),
+])
+def test_weight_valid(raw, expected):
+    assert parse_weight(raw) == expected
+
+
+@pytest.mark.parametrize("raw", ["heavy", "1.5 lb", "kg", "1,500.5", "1.", "1.5kgs"])
+def test_weight_invalid(raw):
+    with pytest.raises(ValueError):
+        parse_weight(raw)
+
+
+def test_weight_empty():
+    assert parse_weight("") is None
+    assert parse_weight(None) is None
+
+
+@pytest.mark.parametrize("raw, expected", [
+    ("+998 90 123 45 67", "+998901234567"),   # 12 digits starting with 998
+    ("998904086339", "+998904086339"),
+    ("90-123-45-67", "+998901234567"),        # 9 digits
+    ("(93) 883 1834", "+998938831834"),
+    ("8 90 123-45-67", "+998901234567"),      # old format: 10 digits starting with 8
+    ("n/a", None), ("", None), (None, None),
+    ("12345", None),                          # too short
+    ("+7 701 123 45 67", None),               # 11 digits: not Uzbek
+])
+def test_phone(raw, expected):
+    assert normalize_phone(raw) == expected

@@ -18,6 +18,7 @@ _DATETIME_FORMATS = [
 ]
 _DATE_FORMATS = ["%Y-%m-%d", "%d.%m.%Y", "%m/%d/%Y"]
 _OFFSET = re.compile(r"(.+?)(Z|[+-][0-9]{2}:[0-9]{2})")
+_WEIGHT = re.compile(r"(-?[0-9]+(?:[.,][0-9]+)?)\s*(kg|g)?", re.IGNORECASE)
 
 def _try_formats(s: str, formats: list[str]) -> dt.datetime:
     """Return the first successful strptime, or raise ValueError if none fits."""
@@ -139,11 +140,31 @@ def parse_date(value) -> dt.date | None:
 
 def parse_weight(value) -> float | None:
     """T3. '1.5', '1,5', '2.25 kg', '1500g' -> kilograms rounded to 3 decimals. None if empty."""
-    raise NotImplementedError
+    if value is None:
+        return None
+    s = str(value).strip()
+    if s == "":
+        return None
+    m = _WEIGHT.fullmatch(s)
+    if not m:
+        raise ValueError(f"not a weight: {value!r}")
+    number, unit = m.groups()
+    kg = float(number.replace(",", "."))
+    if unit and unit.lower() == "g":       # unit is None when missing -> means kg
+        kg = kg / 1000
+    return round(kg, 3)
 
 
 def normalize_phone(value) -> str | None:
     """T3. Any Uzbek phone spelling -> '+998XXXXXXXXX', or None if it isn't a valid Uzbek number."""
-    raise NotImplementedError
-
+    if value is None:
+        return None
+    digits = re.sub(r"[^0-9]", "", str(value))
+    if len(digits) == 12 and digits.startswith("998"):
+        return "+" + digits
+    if len(digits) == 9:
+        return "+998" + digits
+    if len(digits) == 10 and digits.startswith("8"):
+        return "+998" + digits[-9:]        # [-9:] = the last 9 characters
+    return None                            
 
