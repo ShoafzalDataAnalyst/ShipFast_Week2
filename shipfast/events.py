@@ -2,6 +2,7 @@
 from __future__ import annotations
 from .parsing import parse_datetime
 
+import datetime as dt
 import pandas as pd
 import json 
 import pathlib
@@ -52,6 +53,24 @@ def read_events(folder) -> tuple[pd.DataFrame, dict]:
     events = events.sort_values(["ts", "event_id"]).reset_index(drop=True)
     stats["events"] = len(events)
     return events, stats
+
+METRIC_COLUMNS = ["shipment_id", "delivered_at", "transit_hours", "on_time"]
+
+def _as_date(value):
+    """promised_date -> date or None (also accepts a datetime/Timestamp, or NaN/NaT for empty)."""
+    if value is None or pd.isna(value):
+        return None
+    if isinstance(value, dt.datetime):
+        return value.date()
+    return value
+
+
+def _first_deliveries(clean: pd.DataFrame, events: pd.DataFrame) -> pd.Series:
+    """shipment_id -> earliest 'delivered' ts that is not before created_at."""
+    delivered = events.loc[events["type"] == "delivered", ["shipment_id", "ts"]]
+    joined = clean[["shipment_id", "created_at"]].merge(delivered, on="shipment_id", how="inner")
+    joined = joined[joined["ts"] >= joined["created_at"]]      # ignore broken device clocks
+    return joined.groupby("shipment_id")["ts"].min()
 
 def delivery_metrics(clean: pd.DataFrame, events: pd.DataFrame) -> pd.DataFrame:
     """T6. One row per clean shipment: shipment_id, delivered_at, transit_hours, on_time."""
